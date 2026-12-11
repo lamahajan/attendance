@@ -2554,17 +2554,21 @@ function getSchoolStartTime(){
 // The category's windows with the season already applied. "Must arrive by"
 // rides along too — a category that set its own time gets that time shifted
 // same as its punch windows. Left blank:
-//   - a category with a morning punch window (Driver, Cleaner — often
-//     running before school even opens) falls back to that window's own
+//   - in duration mode, leave it blank so clippedGap() measures the raw
+//     first-to-last scan span without clipping against a hidden window close
+//     time or school start time.
+//   - a window-mode category with a morning punch window (Driver, Cleaner —
+//     often running before school even opens) falls back to that window's own
 //     close time, since that's the real "should have shown up by now" line,
 //     not the school bell.
-//   - a category with no window at all falls back to the school start time.
+//   - a window-mode category with no window at all falls back to school start.
 function shiftedRuleFor(category, dateStr){
   const rule = getShiftRulesMap()[category];
   if(!rule) return null;
   const mins = seasonShiftFor(dateStr, category);
-  const windowClose = (rule.mFrom && rule.mTo) ? rule.mTo : '';
-  const baseArriveBy = rule.arriveBy || windowClose || getSchoolStartTime();
+  const isDur = rule.mode === 'duration';
+  const windowClose = (!isDur && rule.mFrom && rule.mTo) ? rule.mTo : '';
+  const baseArriveBy = rule.arriveBy || windowClose || (isDur ? '' : getSchoolStartTime());
   if(!mins) return { ...rule, arriveBy: baseArriveBy, _shift:0 };
   return {
     ...rule,
@@ -2724,7 +2728,10 @@ function computeStaffDayStatus(recs, category){
       absentBelowMin: (rule.absentBelowMin === 0 || rule.absentBelowMin) ? rule.absentBelowMin : def.absentBelowMin,
       fullAboveMin: (rule.fullAboveMin === 0 || rule.fullAboveMin) ? rule.fullAboveMin : def.fullAboveMin
     };
-    const times = recs.map(r => timeStrToMinutes(timeOnly(r.time))).filter(v => v != null);
+    const times = recs.map(r => {
+      const m = timeStrToMinutes(timeOnly(r.time));
+      return m == null ? null : (r.nextDayPunch ? m + 1440 : m);
+    }).filter(v => v != null);
     if(!times.length) return 'absent';
     const by = timeStrToMinutes(rule.arriveBy);
     const arrivedLate = by != null && Math.min(...times) > by;
